@@ -132,11 +132,50 @@ abstract class VoratoonBeta : HttpSource() {
         return out
     }
 
+    private fun findArrays(text: String, key: String): List<JsonArray> {
+        val out = mutableListOf<JsonArray>()
+        val marker = "\"$key\":["
+        var from = 0
+        while (true) {
+            val i = text.indexOf(marker, from)
+            if (i < 0) break
+            val start = i + marker.length - 1
+            var depth = 0
+            var inStr = false
+            var esc = false
+            var end = -1
+            var j = start
+            while (j < text.length) {
+                val c = text[j]
+                if (inStr) {
+                    if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+                } else if (c == '"') {
+                    inStr = true
+                } else if (c == '[') {
+                    depth++
+                } else if (c == ']') {
+                    depth--
+                    if (depth == 0) {
+                        end = j
+                        break
+                    }
+                }
+                j++
+            }
+            if (end < 0) break
+            runCatching { json.parseToJsonElement(text.substring(start, end + 1)) as? JsonArray }
+                .getOrNull()?.let { out.add(it) }
+            from = end + 1
+        }
+        return out
+    }
+
     private fun parseDetails(response: Response): SeriesDetailsDto {
-        val objs = response.rscFindAll { "series" in it || "chapters" in it }
-        val series = objs.mapNotNull { it["series"] as? JsonArray }.firstOrNull { it.isNotEmpty() }
-            ?: throw Exception("Data seri tidak ditemukan [objs=${objs.size}] $lastDebug")
-        val chapters = objs.mapNotNull { it["chapters"] as? JsonArray }.maxByOrNull { it.size }
+        val text = response.use { it.body.string() }
+        val seriesList = findArrays(text, "series")
+        val series = seriesList.firstOrNull { it.isNotEmpty() }
+            ?: throw Exception("Data seri tidak ditemukan [found=${seriesList.size}] len=${text.length} code=${response.code}")
+        val chapters = findArrays(text, "chapters").maxByOrNull { it.size }
             ?: JsonArray(emptyList())
         return SeriesDetailsDto(
             json.decodeFromJsonElement<List<SeriesItem>>(series),
