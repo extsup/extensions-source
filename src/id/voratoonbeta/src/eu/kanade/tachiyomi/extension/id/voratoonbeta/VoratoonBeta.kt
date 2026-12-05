@@ -103,10 +103,41 @@ abstract class VoratoonBeta : HttpSource() {
 
     override fun mangaDetailsRequest(manga: SManga) = GET("$baseUrl${manga.url}", rscHeaders)
 
+    private fun collectObjects(el: JsonElement, predicate: (JsonObject) -> Boolean, out: MutableList<JsonObject>) {
+        when (el) {
+            is JsonObject -> {
+                if (predicate(el)) out.add(el)
+                el.values.forEach { collectObjects(it, predicate, out) }
+            }
+            is JsonArray -> el.forEach { collectObjects(it, predicate, out) }
+            else -> {}
+        }
+    }
+
+    private fun Response.rscFindAll(predicate: (JsonObject) -> Boolean): List<JsonObject> {
+        val text = use { it.body.string() }
+        val out = mutableListOf<JsonObject>()
+        for (line in text.lineSequence()) {
+            val idx = line.indexOf(':')
+            if (idx <= 0) continue
+            val payload = line.substring(idx + 1)
+            if (!payload.startsWith("{") && !payload.startsWith("[")) continue
+            val el = runCatching { json.parseToJsonElement(payload) }.getOrNull() ?: continue
+            collectObjects(el, predicate, out)
+        }
+        return out
+    }
+
     private fun parseDetails(response: Response): SeriesDetailsDto {
-        val obj = response.rscFind { "series" in it && "chapters" in it }
-            ?: throw Exception("Detail seri tidak ditemukan (situs mungkin berubah)")
-        return obj.toDto<SeriesDetailsDto>()
+        val objs = response.rscFindAll { "series" in it || "chapters" in it }
+        val series = objs.mapNotNull { it["series"] as? JsonArray }.firstOrNull { it.isNotEmpty() }
+            ?: throw Exception("Data seri tidak ditemukan (situs mungkin berubah)")
+        val chapters = objs.mapNotNull { it["chapters"] as? JsonArray }.maxByOrNull { it.size }
+            ?: JsonArray(emptyList())
+        return SeriesDetailsDto(
+            json.decodeFromJsonElement<List<SeriesItem>>(series),
+            json.decodeFromJsonElement<List<ChapterItem>>(chapters),
+        )
     }
 
     override fun mangaDetailsParse(response: Response): SManga {
