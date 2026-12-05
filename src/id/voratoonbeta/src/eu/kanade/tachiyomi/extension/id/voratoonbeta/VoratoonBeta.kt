@@ -148,7 +148,13 @@ abstract class VoratoonBeta : HttpSource() {
             while (j < text.length) {
                 val c = text[j]
                 if (inStr) {
-                    if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+                    if (esc) {
+                        esc = false
+                    } else if (c == '\\') {
+                        esc = true
+                    } else if (c == '"') {
+                        inStr = false
+                    }
                 } else if (c == '"') {
                     inStr = true
                 } else if (c == '[') {
