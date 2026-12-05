@@ -8,183 +8,222 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import keiyoushi.annotation.Source
-import keiyoushi.network.rateLimit
-import keiyoushi.utils.parseAs
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 @Source
 abstract class VoratoonBeta : HttpSource() {
 
     override val supportsLatest = true
 
-    private val apiUrl = "https://api.voratoon.com"
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
 
-    override val client: OkHttpClient = network.client.newBuilder()
-        .rateLimit(3)
-        .build()
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
         .add("Referer", "$baseUrl/")
-        .add("Origin", baseUrl)
-        .add("Accept", "application/json")
-        .add("Accept-Language", "en-US,en;q=0.9,id;q=0.8")
 
-    // ============================== Helper Extensions ==============================
+    private val rscHeaders: Headers
+        get() = headers.newBuilder().set("RSC", "1").build()
 
-    private fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content.orEmpty()
+    // ============================== RSC helper ==============================
 
-    private fun JsonObject.strOrNull(key: String) = this[key]?.jsonPrimitive?.content
+    private fun findObject(el: JsonElement, predicate: (JsonObject) -> Boolean): JsonObject? = when (el) {
+        is JsonObject -> if (predicate(el)) el else el.values.firstNotNullOfOrNull { findObject(it, predicate) }
+        is JsonArray -> el.firstNotNullOfOrNull { findObject(it, predicate) }
+        else -> null
+    }
 
-    // Series list item: root.data[].data.{title, slug, coverImage}
-    private fun JsonObject.toSManga(): SManga {
-        val d = this["data"]!!.jsonObject
-        return SManga.create().apply {
-            title = d.str("title")
-            thumbnail_url = d.strOrNull("coverImage")
-            url = d.str("slug")
+    private fun Response.rscFind(predicate: (JsonObject) -> Boolean): JsonObject? {
+        val text = use { it.body.string() }
+        for (line in text.lineSequence()) {
+            val idx = line.indexOf(':')
+            if (idx <= 0) continue
+            val payload = line.substring(idx + 1)
+            if (!payload.startsWith("{") && !payload.startsWith("[")) continue
+            val el = runCatching { json.parseToJsonElement(payload) }.getOrNull() ?: continue
+            findObject(el, predicate)?.let { return it }
         }
+        return null
     }
 
-    private fun buildSeriesUrl(page: Int, sort: String) = "$apiUrl/series".toHttpUrl().newBuilder()
-        .addQueryParameter("take", PAGE_SIZE.toString())
-        .addQueryParameter("page", page.toString())
-        .addQueryParameter("sort", sort)
-        .addQueryParameter("sortOrder", "desc")
-        .build()
+    private inline fun <reified T> JsonObject.toDto(): T = json.decodeFromJsonElement<T>(this)
 
-    // Series list/search response: root.data[] sama strukturnya
-    private fun parseSeriesResponse(response: Response): MangasPage {
-        val root = response.parseAs<JsonObject>()
-        val data = root["data"]!!.jsonArray
-        val mangas = data.map { it.jsonObject.toSManga() }
-        return MangasPage(mangas, mangas.size >= PAGE_SIZE)
+    // ============================== Listing ==============================
+
+    private fun browseRequest(page: Int, sort: String?, query: String?): Request {
+        val url = "$baseUrl/browse".toHttpUrl().newBuilder().apply {
+            addQueryParameter("page", page.toString())
+            if (sort != null) addQueryParameter("sort", sort)
+            if (!query.isNullOrBlank()) addQueryParameter("q", query)
+        }.build()
+        return GET(url, rscHeaders)
     }
 
-    // ============================== Popular ==============================
+    override fun popularMangaRequest(page: Int) = browseRequest(page, "popular", null)
 
-    override fun popularMangaRequest(page: Int): Request = GET(buildSeriesUrl(page, "views").toString(), headers)
+    override fun latestUpdatesRequest(page: Int) = browseRequest(page, "new", null)
 
-    override fun popularMangaParse(response: Response): MangasPage = parseSeriesResponse(response)
+    override fun searchMangaRequest(page: Int, query: String, filters: FilterList) = browseRequest(page, null, query)
 
-    // ============================== Latest ==============================
+    override fun popularMangaParse(response: Response) = parseBrowse(response)
 
-    override fun latestUpdatesRequest(page: Int): Request = GET(buildSeriesUrl(page, "latest").toString(), headers)
+    override fun latestUpdatesParse(response: Response) = parseBrowse(response)
 
-    override fun latestUpdatesParse(response: Response): MangasPage = parseSeriesResponse(response)
+    override fun searchMangaParse(response: Response) = parseBrowse(response)
 
-    // ============================== Search ==============================
-
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request {
-        val url = "$apiUrl/series".toHttpUrl().newBuilder()
-            .addQueryParameter("take", PAGE_SIZE.toString())
-            .addQueryParameter("page", page.toString())
-            .addQueryParameter("sort", "latest")
-            .addQueryParameter("sortOrder", "desc")
-        if (query.isNotBlank()) url.addQueryParameter("title", query)
-        return GET(url.build().toString(), headers)
+    private fun parseBrowse(response: Response): MangasPage {
+        val obj = response.rscFind { "series" in it && "seriesMeta" in it }
+            ?: throw Exception("Daftar seri tidak ditemukan (situs mungkin berubah)")
+        val dto = obj.toDto<BrowseDto>()
+        val hasNext = dto.seriesMeta?.let { (it.page ?: 0) < (it.lastPage ?: 0) } ?: false
+        return MangasPage(dto.series.map { it.toSManga() }, hasNext)
     }
 
-    override fun searchMangaParse(response: Response): MangasPage = parseSeriesResponse(response)
+    // ============================== Details & Chapters ==============================
 
-    override fun getFilterList(): FilterList = FilterList()
+    override fun getMangaUrl(manga: SManga) = "$baseUrl${manga.url}"
 
-    // ============================== Details ==============================
-    // Detail: root.data.data.{title, synopsis, status, coverImage, ...}
+    override fun mangaDetailsRequest(manga: SManga) = GET("$baseUrl${manga.url}", rscHeaders)
 
-    override fun getMangaUrl(manga: SManga) = "$baseUrl/series/${manga.url}"
-
-    override fun mangaDetailsRequest(manga: SManga): Request = GET("$apiUrl/series/${manga.url}", headers)
+    private fun parseDetails(response: Response): SeriesDetailsDto {
+        val obj = response.rscFind { "series" in it && "chapters" in it }
+            ?: throw Exception("Detail seri tidak ditemukan (situs mungkin berubah)")
+        return obj.toDto<SeriesDetailsDto>()
+    }
 
     override fun mangaDetailsParse(response: Response): SManga {
-        val item = response.parseAs<JsonObject>()["data"]!!.jsonObject["data"]!!.jsonObject
-        return SManga.create().apply {
-            title = item.str("title")
-            thumbnail_url = item.strOrNull("coverImage")
-            val synopsis = item.str("synopsis")
-            val altTitle = item.strOrNull("nativeTitle")
-            description = if (!altTitle.isNullOrBlank()) "$synopsis\n\nAlt Title: $altTitle" else synopsis
-            author = item.strOrNull("author")
-            status = when (item.str("status").lowercase()) {
-                "ongoing" -> SManga.ONGOING
-                "completed" -> SManga.COMPLETED
-                "hiatus" -> SManga.ON_HIATUS
-                else -> SManga.UNKNOWN
-            }
-            val genres = item["genres"]?.jsonArray
-                ?.mapNotNull { it.jsonObject["data"]?.jsonObject?.strOrNull("name") }
-                ?: emptyList()
-            val format = item.strOrNull("format")
-                ?.replaceFirstChar { it.uppercase() }
-            genre = (genres + listOfNotNull(format)).joinToString()
-        }
+        val dto = parseDetails(response)
+        return dto.series.firstOrNull()?.toSManga()
+            ?: throw Exception("Data seri kosong")
     }
 
-    // ============================== Chapters ==============================
-    // Chapter list: root.data[].data.{index} + root.data[].createdAt
-
-    override fun chapterListRequest(manga: SManga): Request = GET("$apiUrl/series/${manga.url}/chapters", headers)
+    override fun chapterListRequest(manga: SManga) = GET("$baseUrl${manga.url}", rscHeaders)
 
     override fun chapterListParse(response: Response): List<SChapter> {
-        val root = response.parseAs<JsonObject>()
-        val data = root["data"]!!.jsonArray
-        val slug = response.request.url.pathSegments[1]
-        return data.map { el ->
-            val obj = el.jsonObject
-            val index = obj["data"]!!.jsonObject["index"]!!.jsonPrimitive.content
-            SChapter.create().apply {
-                url = "$slug/$index"
-                name = "Chapter $index"
-                date_upload = dateFormat.tryParse(obj.strOrNull("createdAt"))
-            }
-        }
+        val slug = response.request.url.pathSegments.getOrNull(1)
+            ?: throw Exception("Slug seri tidak ditemukan")
+        val dto = parseDetails(response)
+        return dto.chapters.map { it.toSChapter(slug, dateFormat) }
+            .sortedByDescending { it.chapter_number }
     }
 
     // ============================== Pages ==============================
-    // Pages: root.data.data.images[]
 
-    override fun getChapterUrl(chapter: SChapter): String {
-        val (slug, index) = chapter.url.split("/", limit = 2)
-        return "$baseUrl/manga/$slug/chapter-$index"
-    }
+    override fun getChapterUrl(chapter: SChapter) = "$baseUrl${chapter.url}"
 
-    override fun pageListRequest(chapter: SChapter): Request {
-        val (slug, index) = chapter.url.split("/", limit = 2)
-        return GET("$apiUrl/series/$slug/chapters/$index", headers)
-    }
+    override fun pageListRequest(chapter: SChapter) = GET("$baseUrl${chapter.url}", rscHeaders)
 
     override fun pageListParse(response: Response): List<Page> {
-        val images = response.parseAs<JsonObject>()["data"]!!.jsonObject["data"]!!
-            .jsonObject["images"]?.jsonArray ?: return emptyList()
-        return images.mapIndexed { index, el ->
-            Page(index = index, imageUrl = el.jsonPrimitive.content)
-        }
+        val chapterUrl = response.request.url.toString()
+        val obj = response.rscFind { "chapter" in it }
+            ?: throw Exception("Data chapter tidak ditemukan (situs mungkin berubah)")
+        val images = obj.toDto<ChapterPageDto>().chapter.data.images.orEmpty()
+        if (images.isEmpty()) throw Exception("Gambar chapter kosong")
+        return images.mapIndexed { i, img -> Page(i, chapterUrl, img) }
     }
 
     override fun imageUrlParse(response: Response): String = throw UnsupportedOperationException()
+}
 
-    // ============================== Helper ==============================
+// ============================== DTO ==============================
 
-    private fun SimpleDateFormat.tryParse(str: String?): Long {
-        if (str.isNullOrBlank()) return 0L
-        return try {
-            parse(str)?.time ?: 0L
-        } catch (_: Exception) {
-            0L
+@Serializable
+class BrowseDto(
+    val series: List<SeriesItem>,
+    val seriesMeta: Meta? = null,
+)
+
+@Serializable
+class Meta(val page: Int? = null, val lastPage: Int? = null)
+
+@Serializable
+class SeriesDetailsDto(
+    val series: List<SeriesItem>,
+    val chapters: List<ChapterItem>,
+)
+
+@Serializable
+class ChapterPageDto(val chapter: ChapterItem)
+
+@Serializable
+class SeriesItem(
+    private val id: Int? = null,
+    private val data: SeriesData,
+) {
+    fun toSManga(): SManga = SManga.create().apply {
+        url = "/series/${data.slug ?: id}"
+        title = data.title
+        thumbnail_url = data.coverImage
+        author = data.author
+        description = data.synopsis
+        genre = data.genres?.joinToString { it.data.name }
+        status = when (data.status?.lowercase()) {
+            "ongoing", "on going" -> SManga.ONGOING
+            "completed", "complete" -> SManga.COMPLETED
+            "hiatus" -> SManga.ON_HIATUS
+            "cancelled", "canceled" -> SManga.CANCELLED
+            else -> SManga.UNKNOWN
         }
-    }
-
-    companion object {
-        private const val PAGE_SIZE = 30
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ENGLISH)
+        initialized = true
     }
 }
+
+@Serializable
+class SeriesData(
+    val slug: String? = null,
+    val title: String,
+    val author: String? = null,
+    val status: String? = null,
+    val synopsis: String? = null,
+    val coverImage: String? = null,
+    val genres: List<GenreData>? = null,
+)
+
+@Serializable
+class GenreData(val data: GenreInfo)
+
+@Serializable
+class GenreInfo(val name: String)
+
+@Serializable
+class ChapterItem(
+    val data: ChapterData,
+    private val createdAt: String? = null,
+    private val updatedAt: String? = null,
+    private val chapterIndex: Float? = null,
+) {
+    fun toSChapter(seriesSlug: String, fmt: SimpleDateFormat): SChapter = SChapter.create().apply {
+        val index = data.index ?: chapterIndex ?: 0f
+        val formatted = index.toString().removeSuffix(".0")
+        url = "/series/$seriesSlug/chapter/$formatted"
+        name = if (data.title.isNullOrBlank()) "Chapter $formatted" else "Chapter $formatted: ${data.title}"
+        chapter_number = index
+        val date = (createdAt ?: updatedAt).orEmpty().take(19)
+        date_upload = runCatching { fmt.parse(date)?.time }.getOrNull() ?: 0L
+    }
+}
+
+@Serializable
+class ChapterData(
+    val index: Float? = null,
+    val title: String? = null,
+    val images: List<String>? = null,
+)

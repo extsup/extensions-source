@@ -6,13 +6,13 @@ plugins {
 
 keiyoushi {
     name = "Voratoon Beta"
-    versionCode = 1
+    versionCode = 2
     contentWarning = ContentWarning.SAFE
     libVersion = "1.4"
 
     source {
         baseUrl {
-            custom("https://v1.voratoon.com")
+            custom("https://13.voratoon.com")
         }
         lang = "id"
     }
