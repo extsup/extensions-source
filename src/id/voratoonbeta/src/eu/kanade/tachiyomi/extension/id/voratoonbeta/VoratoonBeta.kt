@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -213,10 +214,26 @@ abstract class VoratoonBeta : HttpSource() {
 
     override fun pageListParse(response: Response): List<Page> {
         val chapterUrl = response.request.url.toString()
-        val obj = response.rscFind { "chapter" in it }
-            ?: throw Exception("Data chapter tidak ditemukan (situs mungkin berubah)")
-        val images = obj.toDto<ChapterPageDto>().chapter.data.images.orEmpty()
-        if (images.isEmpty()) throw Exception("Gambar chapter kosong")
+        val text = response.use { it.body.string() }
+        val arrays = findArrays(text, "images")
+        val best = arrays.maxByOrNull { it.size }
+        val images = mutableListOf<String>()
+        if (best != null) {
+            for (el in best) {
+                val u = if (el is JsonPrimitive) {
+                    el.content
+                } else if (el is JsonObject) {
+                    val v = el["url"] ?: el["src"] ?: el["image"]
+                    (v as? JsonPrimitive)?.content
+                } else {
+                    null
+                }
+                if (u != null && u.startsWith("http")) images.add(u)
+            }
+        }
+        if (images.isEmpty()) {
+            throw Exception("Gambar chapter kosong [images=${arrays.size}] len=${text.length} code=${response.code}")
+        }
         return images.mapIndexed { i, img -> Page(i, chapterUrl, img) }
     }
 
