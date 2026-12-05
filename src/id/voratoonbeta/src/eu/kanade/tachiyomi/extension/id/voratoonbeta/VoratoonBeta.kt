@@ -103,6 +103,8 @@ abstract class VoratoonBeta : HttpSource() {
 
     override fun mangaDetailsRequest(manga: SManga) = GET("$baseUrl${manga.url}", rscHeaders)
 
+    private var lastDebug = ""
+
     private fun collectObjects(el: JsonElement, predicate: (JsonObject) -> Boolean, out: MutableList<JsonObject>) {
         when (el) {
             is JsonObject -> {
@@ -115,7 +117,9 @@ abstract class VoratoonBeta : HttpSource() {
     }
 
     private fun Response.rscFindAll(predicate: (JsonObject) -> Boolean): List<JsonObject> {
+        val info = "code=$code url=${request.url}"
         val text = use { it.body.string() }
+        lastDebug = info + " len=" + text.length + " head=" + text.take(80).replace("\n", "|")
         val out = mutableListOf<JsonObject>()
         for (line in text.lineSequence()) {
             val idx = line.indexOf(':')
@@ -131,7 +135,7 @@ abstract class VoratoonBeta : HttpSource() {
     private fun parseDetails(response: Response): SeriesDetailsDto {
         val objs = response.rscFindAll { "series" in it || "chapters" in it }
         val series = objs.mapNotNull { it["series"] as? JsonArray }.firstOrNull { it.isNotEmpty() }
-            ?: throw Exception("Data seri tidak ditemukan (situs mungkin berubah)")
+            ?: throw Exception("Data seri tidak ditemukan [objs=${objs.size}] $lastDebug")
         val chapters = objs.mapNotNull { it["chapters"] as? JsonArray }.maxByOrNull { it.size }
             ?: JsonArray(emptyList())
         return SeriesDetailsDto(
