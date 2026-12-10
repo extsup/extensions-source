@@ -219,8 +219,7 @@ abstract class ShinigamiBeta :
 
     // ============================== Pages =================================
 
-    override fun getChapterUrl(chapter: SChapter) =
-        "https://s1.shinigami.mx/chapter/${chapter.url}#mode=strip"
+    override fun getChapterUrl(chapter: SChapter) = "https://s1.shinigami.mx/chapter/${chapter.url}#mode=strip"
 
     override fun pageListRequest(chapter: SChapter): Request {
         if (chapter.url.startsWith("/series/")) throw Exception("Migrate dari $name ke $name (ekstensi yang sama)")
