@@ -182,6 +182,7 @@ abstract class ShinigamiBeta :
 
         while (true) {
             val url = "$apiUrl/v1/chapter/${manga.url}/list".toHttpUrl().newBuilder()
+                .addQueryParameter("limit", "100")
                 .apply { cursor?.let { addQueryParameter("cursor", it) } }
                 .build()
 
@@ -202,11 +203,12 @@ abstract class ShinigamiBeta :
 
     override fun chapterListParse(response: Response): List<SChapter> = response.parseAs<JsonObject>()["data"]!!.jsonArray.map { chapterFromJson(it.jsonObject) }
 
+    private val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ENGLISH)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+
     private fun chapterFromJson(obj: JsonObject): SChapter = SChapter.create().apply {
         date_upload = try {
-            java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ENGLISH)
-                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-                .parse(obj["release_date"]?.jsonPrimitive?.content ?: "")?.time ?: 0L
+            synchronized(dateFormat) { dateFormat.parse(obj["release_date"]?.jsonPrimitive?.content ?: "") }?.time ?: 0L
         } catch (_: Exception) {
             0L
         }
