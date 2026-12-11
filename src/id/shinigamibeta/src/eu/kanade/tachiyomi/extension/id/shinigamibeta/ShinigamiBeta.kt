@@ -163,7 +163,7 @@ abstract class ShinigamiBeta :
                         ?.trim()
                         .orEmpty(),
                 )
-                if (!altTitle.isNullOrBlank()) append("\nAlt title: $altTitle")
+                if (!altTitle.isNullOrBlank()) append("\n\nAlt title: $altTitle")
             }
             genre = listOf(taxNames("Genre"), taxNames("Format"))
                 .filter { it.isNotBlank() }
