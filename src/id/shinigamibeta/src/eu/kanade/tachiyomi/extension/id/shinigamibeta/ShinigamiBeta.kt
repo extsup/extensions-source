@@ -159,11 +159,11 @@ abstract class ShinigamiBeta :
                         ?.replace("&#x20;", "")
                         ?.replace(descCleanStars, "")
                         ?.replace(descCleanTags, "$1")
-                        ?.replace(descCleanNewlines, "\n\n")
+                        ?.replace(descCleanNewlines, "\n")
                         ?.trim()
                         .orEmpty(),
                 )
-                if (!altTitle.isNullOrBlank()) append("\n\nAlt title: $altTitle")
+                if (!altTitle.isNullOrBlank()) append("\nAlt title: $altTitle")
             }
             genre = listOf(taxNames("Genre"), taxNames("Format"))
                 .filter { it.isNotBlank() }
