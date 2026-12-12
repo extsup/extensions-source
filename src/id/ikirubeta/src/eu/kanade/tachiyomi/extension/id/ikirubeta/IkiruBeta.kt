@@ -20,6 +20,7 @@ import org.jsoup.Jsoup
 import rx.Observable
 import java.text.SimpleDateFormat
 import java.util.TimeZone
+import java.util.Locale
 
 @Source
 abstract class IkiruBeta : HttpSource() {
