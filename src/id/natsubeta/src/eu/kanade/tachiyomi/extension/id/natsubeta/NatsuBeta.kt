@@ -1,15 +1,15 @@
 package eu.kanade.tachiyomi.extension.id.natsubeta
 
+import androidx.preference.EditTextPreference
+import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.asObservableSuccess
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
-import androidx.preference.EditTextPreference
-import androidx.preference.PreferenceScreen
-import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.asJsoup
@@ -36,7 +36,9 @@ import java.util.Locale
 import kotlin.random.Random
 
 @Source
-abstract class NatsuBeta : HttpSource(), ConfigurableSource {
+abstract class NatsuBeta :
+    HttpSource(),
+    ConfigurableSource {
 
     override val supportsLatest = true
 
@@ -286,7 +288,6 @@ abstract class NatsuBeta : HttpSource(), ConfigurableSource {
             initialized = true
         }
     }
-
 
     companion object {
         private const val PREF_RESIZE_URL = "natsubeta_resize_url"
