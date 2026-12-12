@@ -19,7 +19,6 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 import rx.Observable
 import java.text.SimpleDateFormat
-import java.util.Locale
 import java.util.TimeZone
 
 @Source
@@ -182,11 +181,12 @@ abstract class IkiruBeta : HttpSource() {
         result.artist = artistValue.takeIf { it.isNotBlank() }
         result.genre = genres.joinToString().takeIf { it.isNotBlank() }
 
-        result.status = when (optString("status").toLowerCase(Locale.US)) {
-            "ongoing" -> SManga.ONGOING
-            "completed" -> SManga.COMPLETED
-            "hiatus" -> SManga.ON_HIATUS
-            "cancelled" -> SManga.CANCELLED
+        val mangaStatus = optString("status")
+        result.status = when {
+            mangaStatus.equals("ongoing", true) -> SManga.ONGOING
+            mangaStatus.equals("completed", true) -> SManga.COMPLETED
+            mangaStatus.equals("hiatus", true) -> SManga.ON_HIATUS
+            mangaStatus.equals("cancelled", true) -> SManga.CANCELLED
             else -> SManga.UNKNOWN
         }
         result.initialized = true
