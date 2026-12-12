@@ -17,7 +17,6 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
 import rx.Observable
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -308,7 +307,7 @@ abstract class IkiruBeta : HttpSource() {
 
     private fun checkSuccess(root: JSONObject) {
         if (!root.optBoolean("success", false)) {
-            throw Exception(root.optString("message").ifBlank { "Request failed" })
+            throw Exception(if (root.optString("message").isNotBlank()) root.optString("message") else "Request failed")
         }
         if (root.isNull("data")) {
             throw Exception("Empty response data")
