@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.extension.id.natsubeta
 
+import android.app.Application
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.network.GET
@@ -31,6 +32,8 @@ import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import rx.Observable
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.random.Random
@@ -39,6 +42,8 @@ import kotlin.random.Random
 abstract class NatsuBeta :
     HttpSource(),
     ConfigurableSource {
+
+    private val preferences = Injekt.get<Application>().getSharedPreferences("source_$id", 0)
 
     override val supportsLatest = true
 
@@ -184,7 +189,7 @@ abstract class NatsuBeta :
     // ============================== Pages =================================
 
     override fun pageListParse(response: Response): List<Page> {
-        val resizeUrl = getSourcePreferences().getString(PREF_RESIZE_URL, "") ?: ""
+        val resizeUrl = preferences.getString(PREF_RESIZE_URL, "") ?: ""
         return response.asJsoup().select("main .relative section > img").mapIndexed { idx, img ->
             Page(idx, imageUrl = resizeUrl + img.absUrl("src"))
         }
