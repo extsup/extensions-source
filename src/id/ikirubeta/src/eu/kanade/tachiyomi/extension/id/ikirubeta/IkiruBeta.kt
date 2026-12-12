@@ -19,8 +19,8 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 import rx.Observable
 import java.text.SimpleDateFormat
-import java.util.TimeZone
 import java.util.Locale
+import java.util.TimeZone
 
 @Source
 abstract class IkiruBeta : HttpSource() {
