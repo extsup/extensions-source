@@ -200,8 +200,10 @@ abstract class NatsuBeta :
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         EditTextPreference(screen.context).apply {
             key = PREF_RESIZE_URL
-            title = "Custom image resize URL"
-            summary = "Masukkan URL prefix layanan resize. Prefix akan ditambahkan sebelum URL gambar."
+            title = "URL Resize"
+            summary = "URL Resize. Kosongkan untuk nonaktifkan."
+            dialogTitle = "Masukkan prefix URL resize"
+            dialogMessage = "Contoh: https://resize.example.com?url="
             setDefaultValue("")
         }.let(screen::addPreference)
     }
