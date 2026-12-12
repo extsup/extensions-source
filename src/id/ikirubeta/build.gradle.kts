@@ -6,14 +6,14 @@ plugins {
 
 keiyoushi {
     name = "Ikiru Beta"
-    versionCode = 2
+    versionCode = 3
     contentWarning = ContentWarning.SAFE
     libVersion = "1.4"
 
     source {
         lang = "id"
         baseUrl {
-            custom("https://07.ikiru.wtf")
+            custom("https://v2.ikiru.wtf")
         }
     }
 }
