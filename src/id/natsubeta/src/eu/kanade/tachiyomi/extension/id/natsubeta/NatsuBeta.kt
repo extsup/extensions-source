@@ -7,6 +7,9 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
+import androidx.preference.EditTextPreference
+import androidx.preference.PreferenceScreen
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.asJsoup
@@ -33,7 +36,7 @@ import java.util.Locale
 import kotlin.random.Random
 
 @Source
-abstract class NatsuBeta : HttpSource() {
+abstract class NatsuBeta : HttpSource(), ConfigurableSource {
 
     override val supportsLatest = true
 
@@ -178,11 +181,23 @@ abstract class NatsuBeta : HttpSource() {
 
     // ============================== Pages =================================
 
-    override fun pageListParse(response: Response): List<Page> = response.asJsoup().select("main .relative section > img").mapIndexed { idx, img ->
-        Page(idx, imageUrl = img.absUrl("src"))
+    override fun pageListParse(response: Response): List<Page> {
+        val resizeUrl = getSourcePreferences().getString(PREF_RESIZE_URL, "") ?: ""
+        return response.asJsoup().select("main .relative section > img").mapIndexed { idx, img ->
+            Page(idx, imageUrl = resizeUrl + img.absUrl("src"))
+        }
     }
 
     override fun imageUrlParse(response: Response) = ""
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        EditTextPreference(screen.context).apply {
+            key = PREF_RESIZE_URL
+            title = "Custom image resize URL"
+            summary = "Masukkan URL prefix layanan resize. Prefix akan ditambahkan sebelum URL gambar."
+            setDefaultValue("")
+        }.let(screen::addPreference)
+    }
 
     // ============================== Helpers ===============================
 
@@ -241,11 +256,16 @@ abstract class NatsuBeta : HttpSource() {
         val content = this["content"]?.jsonObject?.get("rendered")?.jsonPrimitive?.contentOrNull.orEmpty()
         val embedded = this["_embedded"]?.jsonObject
 
+        val descriptionText = Jsoup.parseBodyFragment(content).wholeText()
+        val sectionStart = Regex("(?i)\\b(Original Novel|Original Webtoon|Official Translations)\\s*:")
+            .find(descriptionText)?.range?.first ?: descriptionText.length
+        val shortDescription = descriptionText.substring(0, sectionStart).trim()
+
         return SManga.create().apply {
             url = """{"id":$id,"slug":"$slug"}"""
             this.title = Parser.unescapeEntities(title, false)
             description = buildString {
-                append(Jsoup.parseBodyFragment(content).wholeText())
+                append(shortDescription)
                 if (appendId) append("ID: $id")
             }
             thumbnail_url = embedded?.get("wp:featuredmedia")?.jsonArray
@@ -265,5 +285,10 @@ abstract class NatsuBeta : HttpSource() {
             }
             initialized = true
         }
+    }
+
+
+    companion object {
+        private const val PREF_RESIZE_URL = "natsubeta_resize_url"
     }
 }
