@@ -74,11 +74,14 @@ abstract class ShinigamiBeta :
         val rawData = root["data"]!!.jsonArray
         val mangas = rawData.mapNotNull { el ->
             val obj = el.jsonObject
-            val genres = obj["taxonomy"]?.jsonObject
-                ?.get("Genre")?.jsonArray
+            val taxonomy = obj["taxonomy"]?.jsonObject
+            val genres = taxonomy?.get("Genre")?.jsonArray
                 ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
                 ?: emptyList()
-            if (genres.any { it in BLACKLISTED_GENRES }) return@mapNotNull null
+            val subformats = taxonomy?.get("Subformat")?.jsonArray
+                ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
+                ?: emptyList()
+            if ((genres + subformats).any { it in BLACKLISTED_GENRES }) return@mapNotNull null
             SManga.create().apply {
                 title = obj["title"]?.jsonPrimitive?.content ?: obj["manga_id"]!!.jsonPrimitive.content
                 thumbnail_url = obj["cover_image_url"]?.jsonPrimitive?.content
@@ -284,6 +287,7 @@ abstract class ShinigamiBeta :
             "shoujo-ai",
             "shoujo",
             "sports",
+            "black-white",
         )
     }
 }
