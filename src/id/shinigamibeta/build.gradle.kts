@@ -13,12 +13,12 @@ keiyoushi {
     source {
         lang = "id"
         baseUrl {
-            custom("https://11.shinigami.asia")
+            custom("https://s1.shinigami.mx")
         }
     }
 
     deeplink {
-        host("11.shinigami.asia")
+        host("s1.shinigami.mx")
         path("/series/..*")
     }
 }

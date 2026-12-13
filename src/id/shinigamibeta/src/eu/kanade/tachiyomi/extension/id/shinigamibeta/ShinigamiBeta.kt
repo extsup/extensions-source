@@ -78,10 +78,13 @@ abstract class ShinigamiBeta :
             val genres = taxonomy?.get("Genre")?.jsonArray
                 ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
                 ?: emptyList()
+            val formats = taxonomy?.get("Format")?.jsonArray
+                ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
+                ?: emptyList()
             val subformats = taxonomy?.get("Subformat")?.jsonArray
                 ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
                 ?: emptyList()
-            if ((genres + subformats).any { it in BLACKLISTED_GENRES }) return@mapNotNull null
+            if ((genres + formats + subformats).any { it in BLACKLISTED_GENRES }) return@mapNotNull null
             SManga.create().apply {
                 title = obj["title"]?.jsonPrimitive?.content ?: obj["manga_id"]!!.jsonPrimitive.content
                 thumbnail_url = obj["cover_image_url"]?.jsonPrimitive?.content
