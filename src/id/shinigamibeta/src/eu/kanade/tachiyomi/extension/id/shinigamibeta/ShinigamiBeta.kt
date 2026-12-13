@@ -72,6 +72,7 @@ abstract class ShinigamiBeta :
         val root = response.parseAs<JsonObject>()
         val meta = root["meta"]?.jsonObject
         val rawData = root["data"]!!.jsonArray
+        val bw = blackWhiteIds()
         val mangas = rawData.mapNotNull { el ->
             val obj = el.jsonObject
             val taxonomy = obj["taxonomy"]?.jsonObject
@@ -85,6 +86,7 @@ abstract class ShinigamiBeta :
                 ?.map { it.jsonObject["slug"]!!.jsonPrimitive.content.lowercase() }
                 ?: emptyList()
             if ((genres + formats + subformats).any { it in BLACKLISTED_GENRES }) return@mapNotNull null
+            if (obj["manga_id"]!!.jsonPrimitive.content in bw) return@mapNotNull null
             SManga.create().apply {
                 title = obj["title"]?.jsonPrimitive?.content ?: obj["manga_id"]!!.jsonPrimitive.content
                 thumbnail_url = obj["cover_image_url"]?.jsonPrimitive?.content
@@ -93,6 +95,63 @@ abstract class ShinigamiBeta :
         }
         val hasNext = meta?.get("has_next")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
         return MangasPage(mangas, hasNext)
+    }
+
+    // ============================== Black & White filter ==============================
+
+    private val bwLock = Any()
+
+    @Volatile private var bwIds: Set<String>? = null
+
+    @Volatile private var bwLoadedAt = 0L
+
+    private fun blackWhiteIds(): Set<String> {
+        val now = System.currentTimeMillis()
+        if (bwIds == null) {
+            bwIds = preferences.getStringSet(PREF_BW_IDS, null)?.toSet()
+            bwLoadedAt = preferences.getLong(PREF_BW_TIME, 0L)
+        }
+        bwIds?.let { if (now - bwLoadedAt < BW_TTL_MS) return it }
+        synchronized(bwLock) {
+            bwIds?.let { if (now - bwLoadedAt < BW_TTL_MS) return it }
+            val ids = mutableSetOf<String>()
+            var offset = 0
+            var ok = true
+            try {
+                while (offset < 5000) {
+                    val url = "$apiUrl/v1/manga/list".toHttpUrl().newBuilder()
+                        .addQueryParameter("offset", offset.toString())
+                        .addQueryParameter("limit", "100")
+                        .addQueryParameter("subformat", "black-white")
+                        .build()
+                    val root = client.newCall(GET(url, apiHeaders)).execute()
+                        .use { it.parseAs<JsonObject>() }
+                    val data = root["data"]?.jsonArray ?: break
+                    if (data.isEmpty()) break
+                    data.forEach { el ->
+                        el.jsonObject["manga_id"]?.jsonPrimitive?.content?.let(ids::add)
+                    }
+                    val hasNext = root["meta"]?.jsonObject?.get("has_next")
+                        ?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+                    if (!hasNext) break
+                    offset += data.size
+                }
+            } catch (_: Exception) {
+                ok = false
+            }
+            if (ok) {
+                bwIds = ids
+                bwLoadedAt = now
+                preferences.edit()
+                    .putStringSet(PREF_BW_IDS, ids)
+                    .putLong(PREF_BW_TIME, now)
+                    .apply()
+            } else {
+                if (bwIds == null) bwIds = ids
+                bwLoadedAt = now - BW_TTL_MS + BW_RETRY_MS
+            }
+            return bwIds ?: ids
+        }
     }
 
     override fun latestUpdatesParse(response: Response) = popularMangaParse(response)
@@ -273,6 +332,11 @@ abstract class ShinigamiBeta :
     }
 
     companion object {
+        private const val PREF_BW_IDS = "pref_bw_ids"
+        private const val PREF_BW_TIME = "pref_bw_time"
+        private const val BW_TTL_MS = 7 * 24 * 60 * 60 * 1000L
+        private const val BW_RETRY_MS = 10 * 60 * 1000L
+
         private val descCleanStars = Regex("""[\\*]+""")
         private val descCleanTags = Regex("<([^>]+)>")
         private val descCleanNewlines = Regex("""\n{2,}""")
