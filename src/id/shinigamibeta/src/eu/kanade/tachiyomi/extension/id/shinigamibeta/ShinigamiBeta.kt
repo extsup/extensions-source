@@ -300,7 +300,7 @@ abstract class ShinigamiBeta :
         val path = chapter["path"]!!.jsonPrimitive.content
         return chapter["data"]!!.jsonArray
             .map { it.jsonPrimitive.content }
-            .filter { (it.split("-").firstOrNull()?.toIntOrNull() ?: 0) !in 90..999 }
+            .filterNot { it.contains("99") || it.contains("999") }
             .mapIndexed { index, imageName ->
                 val originalUrl = "$baseImgUrl$path$imageName"
                 Page(index, imageUrl = resizeUrl.takeIf { it.isNotBlank() }?.let { "$it$originalUrl" } ?: originalUrl)
