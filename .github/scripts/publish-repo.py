@@ -34,8 +34,8 @@ ARTIFACTS_DIR = Path.home() / "apk-artifacts"
 
 # The checked-out `repo` branch we publish into (the working directory).
 REPO_DIR = Path.cwd()
-REPO_APK_DIR = Path("/tmp/apk")
-REPO_JAR_DIR = Path("/tmp/jar")
+REPO_APK_DIR = REPO_DIR / "apk"
+REPO_JAR_DIR = REPO_DIR / "jar"
 REPO_ICON_DIR = REPO_DIR / "icon"
 REPO_APK_DIR.mkdir(parents=True, exist_ok=True)
 REPO_JAR_DIR.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ REPO_NAME = os.environ.get("REPO_NAME", "extsup/extensions")
 SIGNING_KEY = os.environ.get("SIGNING_KEY", "af8dce867726424977496de4c45340bcf7388c184b75a823b6d7d69bee8fafd4")
 CONTACT_WEBSITE = os.environ.get("CONTACT_WEBSITE", "https://www.facebook.com/profile.php?id=61591490231900&mibextid=rS40aB7S9Ucbxw6v")
 
-APK_BASE_URL = f"https://cdn.jsdelivr.net/gh/{REPO_NAME}@{REPO_BRANCH}/apk"
+APK_BASE_URL = f"https://raw.githubusercontent.com/{REPO_NAME}/{REPO_BRANCH}/apk"
 JAR_BASE_URL = f"https://raw.githubusercontent.com/{REPO_NAME}/{REPO_BRANCH}/jar"
 ICON_BASE_URL = f"https://cdn.jsdelivr.net/gh/{REPO_NAME}@{REPO_BRANCH}/icon"
 RELEASE_BASE_URL = f"https://github.com/{REPO_NAME}/releases/download"
@@ -241,6 +241,9 @@ all_extensions = [
 ]
 all_extensions.extend([ext for ext, _, _, _ in new_extensions])
 all_extensions.sort(key=lambda ext: ext.packageName)
+for ext in all_extensions:
+    ext.resources.apkUrl = f"{APK_BASE_URL}/{ext.resources.apkUrl.split('/')[-1]}"
+    ext.resources.jarUrl = f"{JAR_BASE_URL}/{ext.resources.jarUrl.split('/')[-1]}"
 
 # Create main index
 index = index_pb2.Index(
@@ -340,7 +343,7 @@ with REPO_DIR.joinpath("index.html").open("w", encoding="utf-8") as f:
 if not new_extensions:
     sys.exit(0)
 
-if os.environ.get("ENABLE_RELEASES", "true").lower() == "false":
+if os.environ.get("ENABLE_RELEASES", "false").lower() == "false":
     print("GitHub Releases upload disabled")
     sys.exit(0)
 
