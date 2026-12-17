@@ -35,8 +35,8 @@ abstract class IkiruBeta : HttpSource() {
         .build()
 
     private val dateFormats = arrayOf(
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSX", Locale.US),
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US),
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US),
     )
 
@@ -44,11 +44,15 @@ abstract class IkiruBeta : HttpSource() {
         dateFormats.forEach { it.timeZone = TimeZone.getTimeZone("UTC") }
     }
 
+    private fun normalizeIso(value: String): String = value.trim()
+        .replace(Regex("Z$"), "+0000")
+        .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "\$1\$2")
+
     private fun parseDate(value: String?): Long {
         if (value.isNullOrBlank()) return 0L
         for (format in dateFormats) {
             try {
-                val date = format.parse(value)
+                val date = format.parse(normalizeIso(value))
                 if (date != null) return date.time
             } catch (_: Exception) {
             }
