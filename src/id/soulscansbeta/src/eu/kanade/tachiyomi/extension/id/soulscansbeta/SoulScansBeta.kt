@@ -17,7 +17,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 @Source
 abstract class SoulScansBeta : HttpSource() {
@@ -294,10 +296,23 @@ abstract class SoulScansBeta : HttpSource() {
         }
     }
 
+    private val isoUtcRegex =
+        Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d{1,9}))?Z$")
+
+    private fun parseIsoUtc(value: String): Long {
+        val match = isoUtcRegex.matchEntire(value.trim())
+            ?: throw IllegalArgumentException(value)
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        val seconds = format.parse(match.groupValues[1])!!.time
+        val millis = match.groupValues[2].padEnd(3, '0').take(3).toInt()
+        return seconds + millis
+    }
+
     private fun parseDate(value: String?): Long {
         if (value == null) return 0L
         return try {
-            Instant.parse(value).toEpochMilli()
+            parseIsoUtc(value)
         } catch (_: Exception) {
             0L
         }
