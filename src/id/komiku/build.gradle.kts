@@ -6,12 +6,12 @@ plugins {
 
 keiyoushi {
     name = "Komiku"
-    versionCode = 4
+    versionCode = 5
     contentWarning = ContentWarning.SAFE
 
     source {
         lang = "id"
-        baseUrl = "https://komiku.org"
+        baseUrl = "https://02.komiku.asia"
     }
 
     deeplink {

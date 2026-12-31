@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Shinigami"
-    versionCode = 86
+    versionCode = 87
     contentWarning = ContentWarning.SAFE
 
     deeplink {
@@ -17,7 +17,7 @@ keiyoushi {
 
     source {
         lang = "id"
-        baseUrl = "https://s1.shinigami.mx"
+        baseUrl = "https://s2.shinigami.mx"
         id = 3411809758861089969L
     }
 }
