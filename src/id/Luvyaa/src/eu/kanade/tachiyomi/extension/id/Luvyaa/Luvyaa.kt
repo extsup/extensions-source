@@ -95,7 +95,7 @@ abstract class Luvyaa : HttpSource() {
         url = obj.publicId
         thumbnail_url = obj.coverPath?.let(::absoluteUrl)
         status = obj.status.toStatus()
-        genre = obj.genres.joinToString { it.name }
+        genre = obj.genres.map { it.name }.withTypeLast().joinToString()
     }
 
     // ====================== Details & Chapters ======================
@@ -128,7 +128,7 @@ abstract class Luvyaa : HttpSource() {
                     append(obj.alternativeTitles.joinToString())
                 }
             }
-            genre = obj.genres.joinToString { it.name }
+            genre = obj.genres.map { it.name }.withTypeLast().joinToString()
         }
     }
 
@@ -326,6 +326,13 @@ abstract class Luvyaa : HttpSource() {
         ) {
         val value: String
             get() = arrayOf("", "manhwa", "manga", "manhua")[state]
+    }
+
+    // The API mixes the comic type (Manhwa/Manhua/...) into the genre list;
+    // keep it, but move it to the end.
+    private fun List<String>.withTypeLast(): List<String> {
+        val types = setOf("manhwa", "manhua", "manga", "comic", "webtoon", "novel")
+        return sortedBy { if (it.trim().lowercase() in types) 1 else 0 }
     }
 
     companion object {
