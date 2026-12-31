@@ -330,9 +330,9 @@ abstract class Luvyaa : HttpSource() {
 
     companion object {
         private const val PAGE_SIZE = 24
-        private const val FNV_OFFSET = 2166136261u.toInt()
+        private const val FNV_OFFSET = -2128831035 // 2166136261u
         private const val FNV_PRIME = 16777619
-        private const val SPLITMIX_INCREMENT = 2654435769u.toInt()
+        private const val SPLITMIX_INCREMENT = -1640531527 // 2654435769u
         private val DATE_PATTERNS = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
