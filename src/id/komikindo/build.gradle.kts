@@ -12,6 +12,6 @@ keiyoushi {
 
     source {
         lang = "id"
-        baseUrl = "https://s1.komikindo.ceo"
+        baseUrl = "https://komikindo.blog"
     }
 }
