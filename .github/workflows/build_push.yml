@@ -157,14 +157,14 @@ jobs:
         with:
           repository: extsup/extensions
           token: ${{ secrets.BOT_PAT }}
-          ref: repo
+          ref: ori
           path: repo
           persist-credentials: true
 
       - name: Publish and deploy repo
         env:
           DELETE: ${{ needs.prepare.outputs.delete }}
-          REPO_BRANCH: repo
+          REPO_BRANCH: ori
           GH_TOKEN: ${{ secrets.BOT_PAT }}
           SHA: ${{ github.sha }}
         run: |
