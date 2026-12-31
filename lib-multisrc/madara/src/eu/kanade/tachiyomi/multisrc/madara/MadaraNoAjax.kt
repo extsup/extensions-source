@@ -16,13 +16,16 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Response
+import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
 
 private const val PAGE_SIZE = 25
+private val RESULT_COUNT_REGEX = Regex("""\d[\d,.]*""")
+private val POSTS_PER_PAGE_REGEX = Regex(""""posts_per_page":(\d+)""")
 
 abstract class MadaraNoAjax : MadaraBase() {
-    override suspend fun getPopularMangaList(page: Int) = archivePage(page, "views")
-    override suspend fun getLatestMangaList(page: Int) = archivePage(page, "latest")
+    override suspend fun getPopularMangaList(page: Int) = archivePage(page, "views", archivePath())
+    override suspend fun getLatestMangaList(page: Int) = archivePage(page, "latest", archivePath())
 
     override fun getFilterList(data: JsonElement?): FilterList {
         val genres = data.genreRoutes()
@@ -38,13 +41,22 @@ abstract class MadaraNoAjax : MadaraBase() {
         val genre = filters.firstInstanceOrNull<SingleGenreFilter>()?.route()
         val sort = filters.firstInstanceOrNull<SortFilter>()?.key().orEmpty()
         if (genre != null) return archivePage(page, sort, genre.path, query)
-        return if (query.isBlank()) archivePage(page, sort) else htmlSearch(page, query)
+        return if (query.isBlank()) archivePage(page, sort, archivePath()) else htmlSearch(page, query)
     }
 
     protected open fun nextPageSelector() = "div.nav-previous, a.nextpostslink, #navigation-ajax"
+    protected open fun hasNextPage(document: Document, page: Int) = document.selectFirst(nextPageSelector()) != null
+
+    /** For sites whose load-more button stays on the last page */
+    protected fun hasNextPageByTotal(document: Document, page: Int): Boolean {
+        val total = document.selectFirst(".c-blog__heading .h4")?.text()?.let(RESULT_COUNT_REGEX::find)?.value?.filter(Char::isDigit)?.toIntOrNull()
+        val perPage = document.selectFirst("script:containsData(posts_per_page)")?.data()?.let(POSTS_PER_PAGE_REGEX::find)?.groupValues?.get(1)?.toIntOrNull()
+        return total != null && perPage != null && page * perPage < total
+    }
 
     protected open val orderQueryParameter = "m_orderby"
     protected open val searchQueryParameter = "s"
+    protected open val supportsSearchPaging = true
 
     protected open fun archiveUrlBuilder(page: Int, order: String, path: String, query: String) = baseUrl.toHttpUrl().resolve(path)!!.newBuilder().apply {
         if (page > 1) addPathSegments("page/$page/")
@@ -54,7 +66,7 @@ abstract class MadaraNoAjax : MadaraBase() {
 
     protected open suspend fun archivePage(page: Int, order: String, path: String = "/$mangaSubString/", query: String = ""): MangasPage {
         val document = client.get(archiveUrlBuilder(page, order, path, query).build(), Fetch.DOCUMENT).asJsoup()
-        return MangasPage(parseArchive(document), document.selectFirst(nextPageSelector()) != null)
+        return MangasPage(parseArchive(document), hasNextPage(document, page))
     }
 
     protected open fun searchUrlBuilder(page: Int, query: String): HttpUrl.Builder = baseUrl.toHttpUrl().newBuilder().apply {
@@ -64,31 +76,30 @@ abstract class MadaraNoAjax : MadaraBase() {
     }
 
     private suspend fun htmlSearch(page: Int, query: String): MangasPage {
-        if (page > 1 && supportsPostId) return MangasPage(emptyList(), false)
-
         val document = client.get(searchUrlBuilder(page, query).build(), Fetch.DOCUMENT).asJsoup()
-        val hasNextPage = !supportsPostId && document.selectFirst(nextPageSelector()) != null
+        val hasNextPage = supportsSearchPaging && hasNextPage(document, page)
 
         val archiveMangas = parseArchive(document)
         if (archiveMangas.isNotEmpty()) return MangasPage(archiveMangas, hasNextPage)
 
         val cards = parseSearchCards(document)
+        if (!supportsPostId) return MangasPage(cards.map { it.toSManga(it.path) }, hasNextPage)
+
         val ids = rssIds(query, cards.map(SearchCard::path))
         return MangasPage(
             cards.mapNotNull { card ->
-                val id = ids[card.path] ?: resolvePostId(baseUrl.toHttpUrl().resolve(card.path)!!)
-                id?.let {
-                    SManga.create().apply {
-                        this.url = it
-                        title = card.title
-                        thumbnailUrl = card.thumbnail
-                        memo = mangaMemo(card.path, emptyList())
-                    }
-                }
+                (ids[card.path] ?: resolvePostId(baseUrl.toHttpUrl().resolve(card.path)!!))?.let { card.toSManga(it) }
             },
-            false,
+            hasNextPage,
         )
     }
+
+    private fun SearchCard.toSManga(url: String) = SManga(
+        url = url,
+        title = title,
+        thumbnailUrl = thumbnail,
+        memo = mangaMemo(path, emptyList()),
+    )
 
     private suspend fun rssIds(query: String, needed: List<String>): Map<String, String> {
         val values = mutableMapOf<String, String>()
@@ -97,6 +108,8 @@ abstract class MadaraNoAjax : MadaraBase() {
                 .addPathSegment("feed")
                 .addQueryParameter("post_type", "wp-manga")
                 .addQueryParameter("s", query)
+                // Feeds sort by date by default, the search page by relevance
+                .addQueryParameter("orderby", "relevance")
                 .addQueryParameter("paged", page.toString())
                 .build()
             val feed = runCatching { parseRss(client.get(url, Fetch.XHR)) }.getOrElse { break }

@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.multisrc.madara.MadaraNoAjax
 import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
+import keiyoushi.network.answerWebShield
 import keiyoushi.network.get
 import keiyoushi.network.post
 import keiyoushi.source.model.MangasPage
@@ -18,13 +19,14 @@ import org.jsoup.nodes.Document
 
 @Source
 abstract class Ero18x : MadaraNoAjax() {
-    override val chapterMode = ChapterMode.MangaAjax
+    override val archivePathFromHome = true
     override val mangaDetailsSelectorDescription = "div.post-content_item:contains(Summary) div.summary-container"
     override val pageListParseSelector = ".reading-content img.wp-manga-chapter-img"
     override val titleHasTypeSuffix = true
     override val chapterDatesWithoutYear = true
 
-    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = answerWebShield()
+    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = answerWebShield(intl["webshield_error"]) { client }
+        .answerReaderChecks()
 
     // The site's search page redirects every query to the home page; its live search still answers
     override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {

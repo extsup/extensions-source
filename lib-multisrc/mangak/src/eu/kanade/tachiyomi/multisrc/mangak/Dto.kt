@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.multisrc.mangak
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
+import keiyoushi.utils.toTrackers
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -26,10 +28,10 @@ class MangaItemDto(
     private val id: String,
     private val name: String,
     private val cover: String?,
-    private val url: String,
+    private val slug: String,
 ) {
     fun toSManga() = SManga(
-        url = url,
+        url = "/$slug",
         title = name,
         thumbnailUrl = cover,
         memo = buildJsonObject { put("id", id) },
@@ -48,12 +50,12 @@ class ChapterDataDto(
 
 @Serializable
 class ChapterItemDto(
-    private val url: String,
+    private val slug: String,
     private val name: String,
     @SerialName("updated_at") private val updatedAt: String?,
 ) {
-    fun toSChapter() = SChapter(
-        url = url,
+    fun toSChapter(mangaSlug: String) = SChapter(
+        url = "/$mangaSlug/$slug",
         name = name,
         dateUpload = Instant.tryParse(updatedAt),
     )
@@ -83,7 +85,7 @@ class ChapterPagePropsDto(
 class InitialMangaDto(
     val id: String,
     private val name: String,
-    private val url: String,
+    private val slug: String,
     private val cover: String?,
     private val summary: String?,
     private val status: String?,
@@ -101,7 +103,7 @@ class InitialMangaDto(
     private val altNames: List<EntityDto>?,
     private val trackers: List<TrackerDto>?,
 ) {
-    fun toSManga(includeTags: Boolean, mangaUrl: String = url) = SManga(
+    fun toSManga(includeTags: Boolean, mangaUrl: String = "/$slug") = SManga(
         url = mangaUrl,
         title = name,
         thumbnailUrl = cover,
@@ -114,6 +116,7 @@ class InitialMangaDto(
                 addAll(tags.orEmpty().map { it.name })
             }
         }.distinctBy { it.lowercase() },
+        originalLanguage = comicTypeLanguage(type?.name),
         status = when (status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
@@ -122,12 +125,23 @@ class InitialMangaDto(
             else -> SManga.Status.UNKNOWN
         },
         description = MarkdownDescription.Builder()
-            .rating(rating.takeIf { (ratingsCount ?: 0) > 0 }, max = 5, votes = ratingsCount)
-            .info(releaseDate, contentRating?.replaceFirstChar(Char::uppercase))
             .markdown(summary)
-            .altTitles(altNames.orEmpty().map { it.name }.filter { it != name })
-            .links(trackers.orEmpty().map { (TRACKER_NAMES[it.slug] ?: it.slug) to it.url })
             .build(),
+        extraInfo = listOf(
+            SManga.ExtraInfo("Released", releaseDate),
+            SManga.ExtraInfo("Content Rating", contentRating?.replaceFirstChar(Char::uppercase)),
+        ),
+        contentRating = when (contentRating) {
+            "safe" -> SManga.ContentRating.Everyone
+            "suggestive" -> SManga.ContentRating.Teen
+            "erotica" -> SManga.ContentRating.Mature
+            "pornographic" -> SManga.ContentRating.Adults
+            else -> null
+        },
+        rating = SManga.Rating.of(rating.takeIf { (ratingsCount ?: 0) > 0 }, max = 5, votes = ratingsCount),
+        altTitles = altNames.orEmpty().map { it.name }.filter { it != name },
+        externalLinks = trackers.orEmpty().map { SManga.ExternalLink(TRACKER_NAMES[it.slug] ?: it.slug, it.url) },
+        trackers = trackers.orEmpty().map { it.url }.toTrackers(),
         memo = buildJsonObject { put("id", id) },
     )
 }
@@ -145,7 +159,13 @@ class TrackerDto(
 
 @Serializable
 class InitialChapterDto(
-    val images: List<String>,
+    val images: List<String> = emptyList(),
+    val pages: List<ChapterPageDtoItem> = emptyList(),
+)
+
+@Serializable
+class ChapterPageDtoItem(
+    val url: String,
 )
 
 @Serializable

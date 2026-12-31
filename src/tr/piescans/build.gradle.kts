@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Piescans"
-    versionCode = 1
+    versionCode = 4
     contentWarning = ContentWarning.MIXED
 
     source {

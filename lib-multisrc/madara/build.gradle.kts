@@ -7,7 +7,7 @@ dependencies {
 }
 
 keiyoushi {
-    baseVersionCode = 64
+    baseVersionCode = 69
 
     deeplink {
         path("/.*/..*")
