@@ -179,11 +179,11 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git add .
             git commit -m "Update extensions repo"
-            git pull --rebase origin repo
+            git pull --rebase origin ori
             git push
-            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@repo/index.min.json || true
-            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@repo/index.json || true
-            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@repo/index.pb || true
+            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@ori/index.min.json || true
+            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@ori/index.json || true
+            curl -fsS https://purge.jsdelivr.net/gh/extsup/extensions@ori/index.pb || true
           else
             echo "No changes to commit"
           fi
