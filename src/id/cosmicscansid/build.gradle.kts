@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "CosmicScans"
-    versionCode = 57
+    versionCode = 58
     contentWarning = ContentWarning.MIXED
     libVersion = "1.4"
 
