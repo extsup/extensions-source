@@ -113,6 +113,6 @@ class ReadingPageDto(
     private val pages: List<String>? = null,
     @SerialName("redirect_link") val redirectLink: String? = null,
 ) {
-    fun toPageList(): List<Page> = pages.orEmpty()
-        .mapIndexed { index, imageUrl -> Page(index, imageUrl = imageUrl) }
+    fun toPageList(imageUrlTransform: (String) -> String = { it }): List<Page> = pages.orEmpty()
+        .mapIndexed { index, imageUrl -> Page(index, imageUrl = imageUrlTransform(imageUrl)) }
 }
