@@ -37,6 +37,9 @@ abstract class CosmicScansID :
     // Official reader API, needs the user's own key
     private val readerApiUrl = "https://soltice.csmcscns.id/v1/manga"
 
+    // Personal proxy supplies the server-side API key when the extension preference is empty.
+    private val imageProxyUrl = "https://proxy.all123.workers.dev/"
+
     private val preferences by getPreferencesLazy()
 
     private val cursorCache = mutableMapOf<String, String>()
@@ -159,10 +162,14 @@ abstract class CosmicScansID :
     // Pages
     override fun pageListRequest(chapter: SChapter): Request {
         val apiKey = preferences.getString(PREF_API_KEY, "").orEmpty().trim()
-        if (apiKey.isEmpty()) {
-            throw IOException("Isi API key di pengaturan ekstensi CosmicScans")
-        }
         val slug = chapter.url.substringAfterLast('/')
+        if (apiKey.isEmpty()) {
+            val target = "$readerApiUrl/readingPage/$slug".toHttpUrl()
+            val proxyRequestUrl = imageProxyUrl.toHttpUrl().newBuilder()
+                .addQueryParameter("url", target.toString())
+                .build()
+            return GET(proxyRequestUrl, headers)
+        }
         val apiHeaders = headers.newBuilder()
             .set("X-API-Key", apiKey)
             .build()
@@ -172,7 +179,17 @@ abstract class CosmicScansID :
     override fun pageListParse(response: Response): List<Page> {
         val data = response.parseAs<ReadingPageResponse>().data
         if (!data.redirectLink.isNullOrBlank()) return emptyList()
-        return data.toPageList()
+        val apiKey = preferences.getString(PREF_API_KEY, "").orEmpty().trim()
+        return if (apiKey.isEmpty()) {
+            data.toPageList { imageUrl ->
+                imageProxyUrl.toHttpUrl().newBuilder()
+                    .addQueryParameter("url", imageUrl)
+                    .build()
+                    .toString()
+            }
+        } else {
+            data.toPageList()
+        }
     }
 
     override fun imageUrlParse(response: Response): String = throw UnsupportedOperationException()
