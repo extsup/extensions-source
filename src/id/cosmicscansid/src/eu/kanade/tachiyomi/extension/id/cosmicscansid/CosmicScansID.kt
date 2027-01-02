@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.extension.id.cosmicscansid
 
+import android.util.LruCache
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -11,12 +13,15 @@ import keiyoushi.annotation.Source
 import keiyoushi.network.rateLimit
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
+import keiyoushi.utils.toJsonRequestBody
 import okhttp3.HttpUrl.Builder
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
+import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -27,11 +32,16 @@ abstract class CosmicScansID : HttpSource() {
 
     private val apiUrl = "https://cdncid.csmcscns.id/v1/manga"
 
+    private val imageEndpoint = "$apiUrl/img/r".toHttpUrl()
+
+    private val imageSessions = LruCache<String, ImageSession>(16)
+
     private val cursorCache = mutableMapOf<String, String>()
 
     private val lastPage = mutableMapOf<String, Int>()
 
     override val client: OkHttpClient = network.client.newBuilder()
+        .addInterceptor(::imageInterceptor)
         .rateLimit(3, 1.seconds)
         .build()
 
@@ -151,12 +161,63 @@ abstract class CosmicScansID : HttpSource() {
     }
 
     override fun pageListParse(response: Response): List<Page> {
+        val slug = response.request.url.pathSegments.last()
         val data = response.parseAs<ReadingPageResponse>().data
         if (!data.redirectLink.isNullOrBlank()) return emptyList()
-        return data.toPageList()
+        return List(imageSession(slug).pageCount) { Page(it, imageUrl = "$imageEndpoint#$slug:$it") }
     }
 
     override fun imageUrlParse(response: Response): String = throw UnsupportedOperationException()
+
+    // Page urls stay stable; the short-lived token is minted per request
+    private fun imageInterceptor(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val target = request.url.fragment
+        if (target == null ||
+            request.url.host != imageEndpoint.host ||
+            request.url.encodedPath != imageEndpoint.encodedPath
+        ) {
+            return chain.proceed(request)
+        }
+        val slug = target.substringBeforeLast(':')
+        val index = target.substringAfterLast(':').toInt()
+
+        val session = imageSession(slug)
+        val response = chain.proceed(request.newBuilder().url(session.imageUrl(slug, index)).build())
+        if (response.code != 403) return response
+
+        response.close()
+        val renewed = imageSession(slug, rejected = session)
+        return chain.proceed(request.newBuilder().url(renewed.imageUrl(slug, index)).build())
+    }
+
+    private fun ImageSession.imageUrl(slug: String, index: Int): String = "$apiUrl/img/r/${token(slug, index)}"
+
+    // One session per chapter like the site's reader
+    @Synchronized
+    private fun imageSession(slug: String, rejected: ImageSession? = null): ImageSession {
+        imageSessions.get(slug)?.takeIf { it !== rejected }?.let { return it }
+
+        try {
+            val config = client.newCall(GET("$apiUrl/img/config", headers)).execute()
+                .parseAs<ImageConfigResponse>().data
+            // "dev-bypass" is the site reader's token while protection is off
+            val token = if (config.protectionEnabled) {
+                solveTurnstile(baseUrl, config.turnstileSiteKey, slug.replace(INVALID_CDATA, "_").take(255))
+            } else {
+                "dev-bypass"
+            }
+            val keys = ImageSessionKeys()
+            val body = ImageSessionRequest(token, slug, keys.publicKey, keys.deviceKey).toJsonRequestBody()
+            val sealed = client.newCall(POST("$apiUrl/img/session", headers, body)).execute()
+                .parseAs<ImageSessionResponse>().data
+            return keys.open(sealed).also { imageSessions.put(slug, it) }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException(e.message, e)
+        }
+    }
 
     // Filters
     override fun getFilterList() = getCosmicScansIDFilterList()
@@ -166,7 +227,7 @@ abstract class CosmicScansID : HttpSource() {
         val result = response.parseAs<MangaListResponse>()
         val page = lastPage[key] ?: 1
         if (!result.cursor?.nextCursor.isNullOrBlank()) {
-            cursorCache["$key:${page + 1}"] = result.cursor.nextCursor.orEmpty()
+            cursorCache["$key:${page + 1}"] = result.cursor?.nextCursor.orEmpty()
         }
         return MangasPage(result.data.map { it.toSManga() }, result.cursor?.hasNext == true)
     }
@@ -252,5 +313,6 @@ abstract class CosmicScansID : HttpSource() {
 
     companion object {
         private const val PAGE_SIZE = 24
+        private val INVALID_CDATA = Regex("[^A-Za-z0-9_-]")
     }
 }
