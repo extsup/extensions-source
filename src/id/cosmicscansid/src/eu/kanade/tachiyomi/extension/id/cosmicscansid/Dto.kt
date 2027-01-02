@@ -115,9 +115,19 @@ class ReadingPageDto(
     @SerialName("redirect_link") val redirectLink: String? = null,
 ) {
     fun toPageList(): List<Page> = chapters.orEmpty()
-        .mapNotNull { html ->
-            Jsoup.parse(html).selectFirst("img")?.attr("src")
-                ?.takeIf { it.isNotBlank() }
+        .mapNotNull { value ->
+            val imageUrl = if (
+                value.startsWith("https://", ignoreCase = true) ||
+                value.startsWith("http://", ignoreCase = true)
+            ) {
+                value
+            } else {
+                Jsoup.parse(value).selectFirst("img")?.attr("src")
+            }
+
+            imageUrl?.takeIf { it.isNotBlank() }
         }
-        .mapIndexed { index, imageUrl -> Page(index, imageUrl = imageUrl) }
+        .mapIndexed { index, imageUrl ->
+            Page(index, imageUrl = imageUrl)
+        }
 }
