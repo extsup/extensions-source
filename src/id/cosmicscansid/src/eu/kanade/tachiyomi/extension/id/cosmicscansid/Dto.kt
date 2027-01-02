@@ -5,7 +5,6 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.jsoup.Jsoup
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -111,23 +110,9 @@ class ChapterDto(
 
 @Serializable
 class ReadingPageDto(
-    private val chapters: List<String>? = null,
+    private val pages: List<String>? = null,
     @SerialName("redirect_link") val redirectLink: String? = null,
 ) {
-    fun toPageList(): List<Page> = chapters.orEmpty()
-        .mapNotNull { value ->
-            val imageUrl = if (
-                value.startsWith("https://", ignoreCase = true) ||
-                value.startsWith("http://", ignoreCase = true)
-            ) {
-                value
-            } else {
-                Jsoup.parse(value).selectFirst("img")?.attr("src")
-            }
-
-            imageUrl?.takeIf { it.isNotBlank() }
-        }
-        .mapIndexed { index, imageUrl ->
-            Page(index, imageUrl = imageUrl)
-        }
+    fun toPageList(): List<Page> = pages.orEmpty()
+        .mapIndexed { index, imageUrl -> Page(index, imageUrl = imageUrl) }
 }
