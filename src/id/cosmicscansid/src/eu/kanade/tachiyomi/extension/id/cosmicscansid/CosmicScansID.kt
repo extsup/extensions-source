@@ -21,7 +21,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
-import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
