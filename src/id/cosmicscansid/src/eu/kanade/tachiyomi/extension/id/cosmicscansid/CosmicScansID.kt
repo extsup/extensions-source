@@ -21,6 +21,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
+import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -158,14 +159,13 @@ abstract class CosmicScansID :
     // Pages
     override fun pageListRequest(chapter: SChapter): Request {
         val apiKey = preferences.getString(PREF_API_KEY, "").orEmpty().trim()
-        val slug = chapter.url.substringAfterLast('/')
-        val requestHeaders = if (apiKey.isEmpty()) {
-            headers
-        } else {
-            headers.newBuilder()
-                .set("X-API-Key", apiKey)
-                .build()
+        if (apiKey.isEmpty()) {
+            throw IOException("Isi API key di pengaturan ekstensi CosmicScans")
         }
+        val slug = chapter.url.substringAfterLast('/')
+        val requestHeaders = headers.newBuilder()
+            .set("X-API-Key", apiKey)
+            .build()
         return GET("$readerApiUrl/readingPage/$slug", requestHeaders)
     }
 
